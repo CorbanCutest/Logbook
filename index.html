@@ -12,7 +12,7 @@ nav button{flex:1}button[aria-pressed=true],.go{background:var(--go);border-colo
 .w{grid-column:1/-1}.x{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}td{border-bottom:1px solid var(--line);padding:6px;white-space:nowrap}
 #msg{position:sticky;bottom:env(safe-area-inset-bottom,0);background:var(--bg);padding:8px 0;font-weight:600}#msg:empty{display:none}h2{font-size:15px;margin:12px 0 0}input,select,button{min-height:48px}input[type=date]{-webkit-appearance:none;appearance:none}.go{font-size:17px}summary{padding:12px 0;cursor:pointer;font-weight:600}.s{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.s button{min-height:40px;font-size:14px}input{text-transform:uppercase}
 :root{--bg:#0f1419;--card:#171d26;--ink:#e9edf5;--dim:#8d9aab;--line:#2b3542;--go:#5bb3e4;color-scheme:dark}
-main{padding-bottom:96px}h1{font-size:24px;font-weight:800;background:var(--card);border-bottom:1px solid var(--line);margin:-14px -14px 0;padding:18px}
+main{padding-bottom:96px}h1{font-size:24px;font-weight:800;background:var(--card);border-bottom:1px solid var(--line);margin:-14px -14px 16px;padding:18px}
 h2{text-transform:uppercase;letter-spacing:.08em;font-size:13px;background:#1a2934;margin:14px -14px 4px;padding:14px}
 input,select,button{border-radius:12px}button[aria-pressed=true],.go{color:#0f1419}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;gap:0;background:var(--card);border-top:1px solid var(--line);padding:0 4px env(safe-area-inset-bottom,0)}
@@ -111,7 +111,7 @@ catch(e){pending();await notify(`${sent} added, ${queue.length} still waiting. $
 function pending(){const box=$("#wait");if(!box)return;const b=(textContent,onclick)=>el("button",{textContent,onclick});
 box.replaceChildren(el("h2",{textContent:`Waiting to sync: ${queue.length}`}),...queue.map(x=>{const drop=()=>{queue=queue.filter(y=>y.id!==x.id);keep("queue",queue)};
 return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),b("Sync now",sync)," ",
-b("Allow notifications",async()=>say(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.")),
+b("Allow notifications",async()=>banner(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.",true)),
 " ",b("Connection",async()=>{const c=read("cfg",{}),url=prompt("Web app URL",c.url||""),key=url&&prompt("Key",c.key||"");if(key){keep("cfg",{url:url.trim(),key});await load();show();sync()}}))}
 function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
 return el("button",{className:"c",onclick:e=>{document.querySelectorAll(".sel").forEach(x=>x.classList.remove("sel"));e.currentTarget.classList.add("sel");pick(r,rows.indexOf(r)+5)}},[el("div",{},[t("b",d),t("small",["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][m-1]+" "+(y||"").slice(-2))]),el("div",{},[el("div",{className:"r"},[t("b",r[1]||"SIM"),t("i","✈\uFE0E"),t("b",r[3]||"")]),t("small",`${r[2]||""} – ${r[4]||""}  ${r[5]||""} ${r[6]||""}  ${r[13]||r[27]||""}`),t("small",`${r[14]||""} ${r[38]||""}`)])])}
