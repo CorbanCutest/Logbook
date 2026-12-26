@@ -1,1 +1,1 @@
-{"name":"Logbook","short_name":"Logbook","start_url":"./","display":"standalone","background_color":"#0f1824","theme_color":"#0f1824"}
+{"name": "Logbook", "short_name": "Logbook", "start_url": "./", "display": "standalone", "background_color": "#0f1824", "theme_color": "#0f1824", "icons": [{"src": "icon.png?v=2", "sizes": "512x512", "type": "image/png"}]}
