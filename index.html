@@ -47,7 +47,7 @@ async function api(body){const c=read("cfg");if(!c)throw Error("Set up the conne
 async function call(tool,input){return(await api({tool,input})).data}
 const get=async range=>(await call("get_values",{spreadsheetId:ID,range})).values||[];
 const put=(range,row)=>call("update_values",{spreadsheetId:ID,range,values:[row]});
-async function load(){let v;try{v=await get("Logbook!A5:AN2006");let n=v.length;while(n&&!v[n-1][0])n--;v=v.slice(0,n);keep("rows",v)}catch(e){v=read("rows",[]);if(navigator.onLine)warn("Sheet not available: "+e.message+" Showing last synced entries.")}rows=v}
+async function load(){let v;try{v=await get("Logbook!A5:AN2006");let n=v.length;while(n&&!v[n-1][0])n--;v=v.slice(0,n);keep("rows",v);warn(navigator.onLine?"":OFF)}catch(e){v=read("rows",[]);if(navigator.onLine)warn("Sheet not available: "+e.message+" Showing last synced entries.")}rows=v}
 const mins=s=>{const m=/^(\d+):(\d\d)/.exec(s||"");return m?+m[1]*60+ +m[2]:0};
 const hm=m=>Math.floor(m/60)+":"+String(m%60).padStart(2,"0");
 const day=s=>{const[d,m,y]=(s||"").split("/").map(Number);return new Date(y<100?y+2000:y,m-1,d)};
