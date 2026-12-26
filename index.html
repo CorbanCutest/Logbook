@@ -1,0 +1,130 @@
+<!doctype html><meta charset="utf-8"><title>Pilot logbook</title><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.json">
+<meta name="claude:search" content="A pilot logbook app connected to a Google Sheet. Add flights and simulator sessions quickly, search past entries, see hour totals and recent landings, and view the other sheet tabs.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#eef2f5;--card:#fff;--ink:#14243a;--dim:#5a6b80;--line:#cdd7e1;--go:#a3156b;color-scheme:light dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1824;--card:#182435;--ink:#e6edf5;--dim:#98a9bd;--line:#31425a;--go:#f27fc1}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:14px}h1{font-size:20px;margin:0 0 10px}
+nav{display:flex;gap:6px;margin-bottom:12px}button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:9px;min-width:0}
+nav button{flex:1}button[aria-pressed=true],.go{background:var(--go);border-color:var(--go);color:var(--bg);font-weight:600}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}label{display:grid;gap:2px;font-size:13px;color:var(--dim)}label input,label select{color:var(--ink);font-size:16px;width:100%}
+.w{grid-column:1/-1}.x{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}td{border-bottom:1px solid var(--line);padding:6px;white-space:nowrap}
+#msg{position:sticky;bottom:env(safe-area-inset-bottom,0);background:var(--bg);padding:8px 0;font-weight:600}#msg:empty{display:none}h2{font-size:15px;margin:12px 0 0}input,select,button{min-height:48px}input[type=date]{-webkit-appearance:none;appearance:none}.go{font-size:17px}summary{padding:12px 0;cursor:pointer;font-weight:600}.s{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.s button{min-height:40px;font-size:14px}input{text-transform:uppercase}
+:root{--bg:#0f1419;--card:#171d26;--ink:#e9edf5;--dim:#8d9aab;--line:#2b3542;--go:#5bb3e4;color-scheme:dark}
+main{padding-bottom:96px}h1{font-size:24px;font-weight:800;background:var(--card);border-bottom:1px solid var(--line);margin:-14px -14px 0;padding:18px}
+h2{text-transform:uppercase;letter-spacing:.08em;font-size:13px;background:#1a2934;margin:14px -14px 4px;padding:14px}
+input,select,button{border-radius:12px}button[aria-pressed=true],.go{color:#0f1419}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;margin:0;gap:0;background:var(--card);border-top:1px solid var(--line);padding:0 4px env(safe-area-inset-bottom,0)}
+nav button,nav button[aria-pressed=true]{background:none;border:0;border-top:3px solid transparent;border-radius:0;color:var(--dim);font-size:13px;min-height:60px}
+nav button[aria-pressed=true]{color:var(--go);border-top-color:var(--go)}#msg{bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+.c{display:grid;grid-template-columns:52px 1fr;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:10px 0;width:100%;text-align:left}
+.c b{font-size:20px}.c small{display:block;color:var(--dim);font-size:13px}.r{display:flex;align-items:center;gap:8px}.r i{flex:1;display:flex;align-items:center;gap:4px;color:var(--go);font-style:normal}.r i:before,.r i:after{content:"";flex:1;border-top:2px solid var(--line)}
+input::placeholder{text-transform:none}main{padding-bottom:160px}
+.add{position:fixed;left:12px;right:12px;margin:auto;max-width:616px;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:6;box-shadow:0 4px 16px #000a}body.adding #msg{bottom:calc(128px + env(safe-area-inset-bottom,0px))}
+.c.sel{border:3px solid var(--go);background:#21435a}.c.sel:after{content:"✓ SELECTED";grid-column:1/-1;color:var(--go);font-weight:800}#view:has(.sel) .c:not(.sel){opacity:.4}
+#msg:has(button){background:var(--card);border:3px solid var(--go);border-radius:16px;padding:12px}
+</style>
+<div id="ban" role="alert" hidden style="position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;z-index:20;color:#0f1419;padding:16px;font-weight:800"></div>
+<div id="off" role="alert" hidden style="position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:#ffb020;color:#111;padding:12px 16px;font-weight:700"></div>
+<main><h1>Pilot logbook</h1><nav></nav><div id="view"></div><div id="msg" role="status">Connecting to your sheet…</div></main>
+<script>
+const ID="1PhjkH7vCeR7G810bB-9QSI21N28gvUH7vDvV2zTgauE",$=s=>document.querySelector(s);
+let mcp,rows=[],tab="Add",armed=null;
+function fmtReg(v){const raw=v.toUpperCase(),c=raw.replace(/[^A-Z0-9]/g,"");
+if(/^(N\d|JA|HL)/.test(c))return c;
+const p=(/^(C3|EK|Z6|3A|HV|ZJ|4J|PH|PJ|PK|PR|PT|PP|PZ|OO|OE|OH|OK|OM|OY|HA|HB|HS|HZ|EI|EC|EP|ER|ES|ET|EW|CS|CN|CC|CU|SE|SP|SU|SX|LN|LX|LY|LZ|LV|TC|TF|TS|YL|YR|YU|YV|VH|VN|VP|VQ|VT|ZA|ZK|ZS|Z3|UK|UP|UR|RA|RP|XA|XB|4K|4L|4O|4X|5B|5H|5N|5Y|7T|9A|9H|9K|9M|9V|A4O|A9C|A5|A6|A7|E7|S5|T7|D|F|G|I|M|C|B|2)/.exec(c)||[])[1];
+return p?(c.length>p.length?p+"-"+c.slice(p.length):c):raw}
+const say=t=>$("#msg").textContent=t;
+addEventListener("focusin",e=>{const b=$("#ban");if(e.target.matches("input,select")&&b.textContent.startsWith("\u26a0"))b.hidden=true});
+let banT;const banner=(t,ok)=>{const b=$("#ban");b.textContent=(ok?"✓ ":"⚠ ")+t;b.style.background=ok?"#3ddc84":"#ff7a7a";b.hidden=false;b.onclick=()=>b.hidden=true;clearTimeout(banT);if(ok)banT=setTimeout(b.onclick,6000)};
+const warn=t=>{$("#off").textContent=t;$("#off").hidden=!t},OFF="No connection. New entries are kept on your phone.";
+const net=()=>warn(navigator.onLine?"":OFF);addEventListener("online",net);addEventListener("offline",net);net();
+const el=(t,p,x)=>{const e=document.createElement(t);Object.assign(e,p);if(x)e.append(...x);return e};
+const read=(k,d)=>JSON.parse(localStorage.getItem(k))??d,keep=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let queue=read("queue",[]),busy=false;
+async function api(body){const c=read("cfg");if(!c)throw Error("Set up the connection first.");const r=await(await fetch(c.url,{method:"POST",body:JSON.stringify({key:c.key,...body})})).json();if(!r.ok)throw Error(r.error);return r}
+async function call(tool,input){return(await api({tool,input})).data}
+const get=async range=>(await call("get_values",{spreadsheetId:ID,range})).values||[];
+const put=(range,row)=>call("update_values",{spreadsheetId:ID,range,values:[row]});
+async function load(){let v;try{v=await get("Logbook!A5:AN2006");let n=v.length;while(n&&!v[n-1][0])n--;v=v.slice(0,n);keep("rows",v)}catch(e){v=read("rows",[]);if(navigator.onLine)warn("Sheet not available: "+e.message+" Showing last synced entries.")}rows=v}
+const mins=s=>{const m=/^(\d+):(\d\d)/.exec(s||"");return m?+m[1]*60+ +m[2]:0};
+const hm=m=>Math.floor(m/60)+":"+String(m%60).padStart(2,"0");
+const day=s=>{const[d,m,y]=(s||"").split("/").map(Number);return new Date(y<100?y+2000:y,m-1,d)};
+const table=(list,tap)=>el("div",{className:"x"},[el("table",{},list.map((r,j)=>el("tr",{onclick:()=>tap?.(j)},r.map(c=>el("td",{textContent:c??""})))))]);
+const F=[["date","Date","date"],["type","Aircraft type"],["from","From"],["off","Departure time (UTC)"],["to","To"],["on","Arrival time (UTC)"],["reg","Registration"],["pic","Name of PIC"],["role","Your role","select",["","Co-pilot","PIC","Dual","Instructor"]],["op","Operation","select",["Multi-pilot, multi-engine jet","Single-pilot, single-engine","Single-pilot, multi-engine"]],["night","Night time (h:mm)"],["tod","Day take-offs","number"],["ton","Night take-offs","number"],["ldd","Day landings","number"],["ldn","Night landings","number"],["sim","Simulator time (h:mm), sim only"],["rem","Remarks"]];
+let form={},editing=null;
+const label=()=>editing?"Save changes":"Add entry";
+function toForm(r){const[d,m,y]=r[0].split("/"),v=i=>r[i]||"";return{date:`${y.length<3?"20"+y:y}-${m.padStart(2,"0")}-${d.padStart(2,"0")}`,type:v(5),from:v(1),off:v(2),to:v(3),on:v(4),reg:v(6),pic:v(14),simMode:!!v(27),role:v(26)?"Instructor":v(23)?"PIC":v(24)?"Co-pilot":v(25)?"Dual":"",op:v(7)?"Single-pilot, single-engine":v(8)?"Single-pilot, multi-engine":"Multi-pilot, multi-engine jet",night:v(19),tod:v(15),ton:v(16),ldd:v(17),ldn:v(18),sim:v(27),d1:v(35),d2:v(36),rem:v(38)}}
+const stop=()=>{editing=null;form={};armed=null};
+const same=async(n,r)=>{const c=(await get(`Logbook!A${n}:G${n}`))[0]||[];return[0,1,2,3,4,5,6].every(i=>(c[i]||"")===(r[i]||""))};
+function pick(r,n){const del=el("button",{textContent:"Delete",onclick:async()=>{if(del.textContent==="Delete")return del.textContent="Confirm delete row "+n;del.disabled=true;try{if(!await same(n,r)){await load();show();return banner("Not saved. The sheet changed. Pick the entry again.")}await call("update_spreadsheet",{spreadsheetId:ID,requests:[{deleteDimension:{range:{sheetId:1712315168,dimension:"ROWS",startIndex:n-1,endIndex:n}}}]});await load();show();banner("Entry deleted: row "+n+".",true)}catch(e){banner("Delete failed or incomplete. Check the sheet. "+(e.message||e.code))}}});
+$("#msg").replaceChildren(el("div",{textContent:`${r[0]} ${r[1]||""} ${r[3]||""} (row ${n})`}),el("button",{textContent:"Edit",onclick:()=>{editing={n,r,orig:toForm(r)};form={...editing.orig};armed=null;tab="Add";say("");show();scrollTo(0,0)}})," ",del)}
+async function update(f,btn){const{n,r,orig}=editing,up=k=>(f[k]||"").trim().toUpperCase(),t=k=>f[k]?mins(f[k])/1440:"",ch=k=>(f[k]||"")!==(orig[k]||""),w=[];
+const[y,m,d]=f.date.split("-").map(Number);
+if(ch("date"))w.push(["A",(Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5]);
+for(const[k,c]of[["from","B"],["to","D"],["type","F"],["reg","G"],["pic","O"],["rem","AM"]])if(ch(k))w.push([c,up(k)]);
+for(const[k,c]of[["off","C"],["on","E"],["night","T"],["sim","AB"],["d1","AJ"],["d2","AK"]])if(ch(k))w.push([c,t(k)]);
+for(const[k,c]of[["tod","P"],["ton","Q"],["ldd","R"],["ldn","S"]])if(ch(k))w.push([c,f[k]?+f[k]:""]);
+const moved=ch("off")||ch("on"),dur=f.off&&f.on?((mins(f.on)-mins(f.off)+1440)%1440)/1440:"";
+if(moved)for(const[i,c]of[[7,"H"],[8,"I"],[11,"L"],[12,"M"],[20,"U"]])if(r[i]&&r[i]===r[13])w.push([c,dur]);
+for(const[role,c,i]of[["PIC","X",23],["Co-pilot","Y",24],["Dual","Z",25],["Instructor","AA",26]])if(ch("role"))w.push([c,f.role===role||(role==="PIC"&&f.role==="Instructor")?dur:""]);else if(moved&&r[i])w.push([c,dur]);
+if(!f.sim&&ch("op"))w.push(["H",/single-engine/.test(f.op)?dur:""],["I",/^Single.*multi/.test(f.op)?dur:""],["L",""],["M",/^Multi/.test(f.op)?dur:""]);
+if(!w.length)return say("Nothing has changed.");
+if(armed!==n){armed=n;btn.textContent="Save changes to row "+n;return say("Press again to save.")}
+btn.disabled=true;say("Saving…");
+try{if(!await same(n,r)){await load();stop();show();return banner("Not deleted. The sheet changed. Pick the entry again.")}
+for(const[c,v]of w)await put(`Logbook!${c}${n}`,[v]);
+await load();stop();tab="Entries";show();banner("Entry edited: row "+n+" updated.",true)}catch(e){btn.disabled=false;warn("Couldn't reach your sheet. Your changes may not be saved.");banner(`Changes may be incomplete. Check row ${n} in the sheet. `+(e.message||e.code))}}
+function add(){
+const g=el("div",{className:"g"}),isSim=!!form.simMode;if(!editing)form.role??="Co-pilot";
+if(!editing)for(const[text,on]of[["Flight",false],["Simulator",true]]){const b=el("button",{textContent:text,onclick:()=>{if(on===isSim)return;form={};if(on){const l=[...rows].reverse().find(r=>r[27]);form={simMode:true,type:l?.[5]||"",pic:l?.[14]||"",sim:l?.[27]||"",rem:l?.[38]||""}}armed=null;say("");show()}});b.setAttribute("aria-pressed",on===isSim);g.append(b)}
+for(const[k,name,type="text",opts]of F){if(isSim?!["date","type","pic","sim","rem"].includes(k):k==="sim")continue;
+const i=type==="select"?el("select",{},opts.map(o=>el("option",{textContent:o}))):el("input",{type});
+i.value=form[k]||(k==="op"?opts[0]:"");if(["off","on","d1","d2","night","sim"].includes(k)){i.inputMode="numeric";i.placeholder="hh:mm"}if(type==="number")i.inputMode="numeric";const box=el("div",{className:"s"}),col={type:5,from:1,to:3,reg:6,pic:14,rem:38}[k];
+const suggest=()=>{if(type!=="text"||col===undefined)return;const typed=i.value.toUpperCase(),seen=[...new Set(rows.filter(r=>!isSim||r[27]).map(r=>(r[col]||"").trim()).reverse())];box.replaceChildren(...seen.filter(v=>v&&(k==="reg"?v.toUpperCase().replace(/-/g,"").includes(typed.replace(/-/g,"")):v.toUpperCase().startsWith(typed))&&v.toUpperCase()!==typed).slice(0,8).map(v=>el("button",{type:"button",textContent:v,onmousedown:e=>e.preventDefault(),onclick:()=>{i.value=v;i.oninput();box.replaceChildren()}})))};
+i.autocomplete="off";i.onfocus=suggest;i.onblur=()=>setTimeout(()=>box.replaceChildren(),250);
+i.autocapitalize="characters";const isTime=["off","on","d1","d2","night","sim"].includes(k),colon=re=>{if(isTime&&re.test(i.value)){i.value=i.value.slice(0,-2)+":"+i.value.slice(-2);form[k]=i.value}};i.onchange=()=>colon(/^\d{3,4}$/);i.oninput=()=>{if(k==="reg"){i.value=fmtReg(i.value)}form[k]=i.value;colon(/^\d{4}$/);armed=null;btn.textContent=label();if(document.activeElement===i)suggest()};
+i.name=k;const head={date:isSim?"Simulator session":"Flight",reg:"Aircraft and crew",rem:"Remarks"}[k];if(head)g.append(el("h2",{className:"w",textContent:head}));g.append(el("div",{className:k==="rem"?"w":""},[el("label",{},[name,i]),box]));if(k==="type"||k==="reg"){const used=[...new Set(rows.filter(r=>!!r[27]===isSim).map(r=>(r[k==="reg"?6:5]||"").trim().toUpperCase()).reverse().filter(Boolean))],sel=el("select",{ariaLabel:k==="reg"?"Previous registrations":"Previous types",style:"position:absolute;right:0;bottom:0;width:46px;height:48px;-webkit-appearance:none;appearance:none;background:transparent;border:0;border-left:1px solid var(--line);border-radius:0;text-align:center;color:var(--go)",onchange:()=>{if(sel.value){i.value=sel.value;i.oninput();sel.selectedIndex=0}}},[el("option",{value:"",textContent:"▾"}),...used.map(textContent=>el("option",{textContent}))]);g.lastChild.prepend(el("div",{style:"position:relative"},[g.lastChild.firstChild,sel]));i.style.paddingRight="50px"}}
+const extra=["night","tod","ton","ldd","ldn"];if(!isSim){const inner=el("div",{className:"g"},extra.map(k=>g.querySelector(`[name=${k}]`).closest("div")));g.append(el("details",{className:"w",open:extra.some(k=>form[k])},[el("summary",{textContent:"Night, take-offs and landings"}),inner]))}
+const btn=el("button",{className:"go add",textContent:label(),onclick:()=>save(btn)});g.append(btn);if(editing){g.prepend(el("h2",{className:"w",textContent:"Editing row "+editing.n}));g.append(el("button",{className:"w",textContent:"Cancel edit",onclick:()=>{stop();tab="Entries";say("");show()}}))}
+return[g]}
+async function save(btn){
+if(editing&&!navigator.onLine)return banner("Editing needs a connection.");
+const f=form,up=k=>(f[k]||"").trim().toUpperCase(),t=s=>s?mins(s)/1440:"",sim=up("sim");
+const miss=(editing?[["date","date"]]:f.simMode?[["date","date"],["sim","simulator time"],["pic","PIC"]]:[["date","date"],["from","departure airport"],["to","arrival airport"],["off","off block time"],["on","on block time"],["pic","PIC"]]).filter(([k])=>!(f[k]||"").trim()).map(x=>x[1]);
+if(miss.length)return banner("Not saved. Please fill in: "+miss.join(", ")+".");
+for(const k of["off","on","d1","d2","night","sim"])if(f[k]){const m=/^(\d{1,2}):?([0-5]\d)$/.exec(f[k].trim());if(!m||(k!=="night"&&k!=="sim"&&+m[1]>23))return banner("Not saved. Check your times. Type digits, like 0945 or 125.");f[k]=m[1]+":"+m[2]}
+if(editing)return update(f,btn);
+const dur=sim?0:(mins(f.on)-mins(f.off)+1440)%1440;
+const[y,m,d]=f.date.split("-").map(Number),serial=(Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5,fr=sim?"":dur/1440,num=k=>f[k]?+f[k]:"",as=(...r)=>r.includes(f.role)?fr:"";
+const w=[["A",[serial,up("from"),t(f.off),up("to"),t(f.on),up("type"),up("reg")]],["O",[up("pic"),num("tod"),num("ton"),num("ldd"),num("ldn"),t(f.night),fr,"","",as("PIC","Instructor"),as("Co-pilot"),as("Dual"),as("Instructor"),t(sim)]]];
+if(!sim&&/^Single/.test(f.op))w.push(["H",[/single-engine/.test(f.op)?fr:"",/multi-engine/.test(f.op)?fr:"","","","",""]]);
+if(f.d1&&f.d2)w.push(["AJ",[t(f.d1),t(f.d2)]]);if(f.rem)w.push(["AM",[up("rem")]]);
+queue.push({id:f.id||Date.now()+"-"+Math.random().toString(36).slice(2),w,f:{...f}});queue.sort((a,b)=>(a.f.date+(a.f.off||"").padStart(5,"0")).localeCompare(b.f.date+(b.f.off||"").padStart(5,"0")));
+keep("queue",queue);form={};armed=null;show();banner("Saved on your phone. Not uploaded yet.",true);sync()}
+async function notify(text,ok){banner(text,ok);if(window.Notification?.permission==="granted")(await navigator.serviceWorker.ready).showNotification("Pilot logbook",{body:text})}
+async function sync(){if(busy||!queue.length||!navigator.onLine||!read("cfg"))return;busy=true;let sent=0;
+try{while(queue.length){const x=queue[0];await api({add:{id:x.id,w:x.w}});queue=queue.filter(y=>y.id!==x.id);keep("queue",queue);sent++}
+await load();if(tab!=="Add")show();else pending();await notify(`${sent} entr${sent>1?"ies":"y"} added to your logbook.`,true)}
+catch(e){pending();await notify(`${sent} added, ${queue.length} still waiting. ${e.message}`)}busy=false}
+function pending(){const box=$("#wait");if(!box)return;const b=(textContent,onclick)=>el("button",{textContent,onclick});
+box.replaceChildren(el("h2",{textContent:`Waiting to sync: ${queue.length}`}),...queue.map(x=>{const drop=()=>{queue=queue.filter(y=>y.id!==x.id);keep("queue",queue)};
+return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),b("Sync now",sync)," ",
+b("Allow notifications",async()=>say(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.")),
+" ",b("Connection",async()=>{const c=read("cfg",{}),url=prompt("Web app URL",c.url||""),key=url&&prompt("Key",c.key||"");if(key){keep("cfg",{url:url.trim(),key});await load();show();sync()}}))}
+function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
+return el("button",{className:"c",onclick:e=>{document.querySelectorAll(".sel").forEach(x=>x.classList.remove("sel"));e.currentTarget.classList.add("sel");pick(r,rows.indexOf(r)+5)}},[el("div",{},[t("b",d),t("small",["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][m-1]+" "+(y||"").slice(-2))]),el("div",{},[el("div",{className:"r"},[t("b",r[1]||"SIM"),t("i","✈\uFE0E"),t("b",r[3]||"")]),t("small",`${r[2]||""} – ${r[4]||""}  ${r[5]||""} ${r[6]||""}  ${r[13]||r[27]||""}`),t("small",`${r[14]||""} ${r[38]||""}`)])])}
+function log(){const q=el("input",{placeholder:"Search date, airport, registration or name",className:"w"}),out=el("div");
+const draw=()=>{const s=q.value.toUpperCase(),list=rows.filter(r=>r.join(" ").toUpperCase().includes(s)).reverse(),shown=list.slice(0,100);out.replaceChildren(el("p",{textContent:`${list.length} entries, newest 100 shown. Tap one to edit or delete.`}),...shown.map(r=>card(r)))};
+q.oninput=draw;draw();return[el("div",{className:"g"},[q]),out]}
+function totals(){const sum=(c,l=rows)=>l.reduce((a,r)=>a+mins(r[c]),0),since=d=>rows.filter(r=>day(r[0])>=Date.now()-d*864e5),count=(a,b,l)=>l.reduce((s,r)=>s+(+r[a]||0)+(+r[b]||0),0),r90=since(90),types={};
+rows.forEach(r=>{if(r[5])types[r[5]]=(types[r[5]]||0)+mins(r[13])+mins(r[27])});
+return[table([["Total flight time",hm(sum(13))],["PIC",hm(sum(23))],["Co-pilot",hm(sum(24))],["Night",hm(sum(19))],["IFR",hm(sum(20))],["Last 28 days",hm(sum(13,since(28)))],["Last 365 days",hm(sum(13,since(365)))],["Logged take-offs, last 90 days",count(15,16,r90)],["Logged landings, last 90 days",count(17,18,r90)]]),el("h2",{textContent:"By type, including simulator"}),table(Object.entries(types).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,hm(v)]))]}
+function sheets(){const out=el("div"),pick=el("select",{},["Choose a tab","Dashboard","Reports","Print","Settings"].map(o=>el("option",{textContent:o})));
+pick.onchange=async()=>{out.textContent="Loading…";try{const v=await get(pick.value+"!A1:AV200");out.replaceChildren(table(v.filter(r=>r.some(Boolean))))}catch(e){out.textContent="Couldn't load that tab. "+(e.message||"")}};return[pick,out]}
+const views={Add:add,Entries:log,Totals:totals,"Other tabs":sheets};
+function show(){$("nav").replaceChildren(...Object.keys(views).map(k=>{const b=el("button",{textContent:k,onclick:()=>{if(editing)stop();armed=null;tab=k;say("");show()}});b.setAttribute("aria-pressed",k===tab);return b}));$("#view").replaceChildren(...views[tab]());document.body.className=tab==="Add"?"adding":"";;if(tab==="Add"){$("#view").append(el("div",{id:"wait"}));pending()}}
+navigator.serviceWorker?.register("sw.js");addEventListener("online",sync);document.addEventListener("visibilitychange",()=>document.hidden||sync());
+rows=read("rows",[]);show();load().then(()=>{if(tab!=="Add")show();sync()});
+</script>
