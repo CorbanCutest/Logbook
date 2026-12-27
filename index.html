@@ -113,7 +113,7 @@ catch(e){pending();await notify(`${sent} synced, ${queue.length} still waiting. 
 function pending(){const box=$("#wait");if(!box)return;const b=(textContent,onclick)=>el("button",{textContent,onclick});
 box.replaceChildren(el("h2",{textContent:`Waiting to sync: ${queue.length}`}),...queue.map(x=>{const drop=()=>{queue=queue.filter(y=>y.id!==x.id);keep("queue",queue)};
 if(x.op)return el("p",{},[x.label+" "+(x.err||"")+" ",b("Discard",()=>{if(!busy){drop();pending()}})]);
-return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 30"})," ",b("Sync now",sync)," ",
+return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 31"})," ",b("Sync now",sync)," ",
 b("Allow notifications",async()=>banner(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.",true)),
 " ",b("Connection",async()=>{const c=read("cfg",{}),url=prompt("Web app URL",c.url||""),key=url&&prompt("Key",c.key||"");if(key){keep("cfg",{url:url.trim(),key});await load();show();sync()}}))}
 function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
@@ -122,7 +122,7 @@ function log(){const q=el("input",{placeholder:"Search date, airport, registrati
 const draw=()=>{const s=q.value.toUpperCase(),list=rows.filter(r=>r.join(" ").toUpperCase().includes(s)).reverse(),shown=list;out.replaceChildren(el("p",{textContent:`${list.length} entries, newest first. Tap one to edit or delete.`}),...shown.map(r=>card(r)))};
 q.oninput=draw;draw();return[el("div",{className:"g"},[q]),out]}
 function totals(){const sum=(c,l=rows)=>l.reduce((a,r)=>a+mins(r[c]),0),since=d=>rows.filter(r=>day(r[0])>=Date.now()-d*864e5),count=(a,b,l)=>l.reduce((s,r)=>s+(+r[a]||0)+(+r[b]||0),0),r90=since(90),types={};
-rows.forEach(r=>{if(r[5])types[r[5]]=(types[r[5]]||0)+mins(r[13])+mins(r[27])});
+rows.forEach(r=>{const k=(r[5]||"").replace(/\s+/g," ").trim().toUpperCase();if(k)types[k]=(types[k]||0)+mins(r[13])+mins(r[27])});
 return[table([["Total flight time",hm(sum(13))],["PIC",hm(sum(23))],["Co-pilot",hm(sum(24))],["Night",hm(sum(19))],["IFR",hm(sum(20))],["Last 28 days",hm(sum(13,since(28)))],["Last 365 days",hm(sum(13,since(365)))],["Logged take-offs, last 90 days",count(15,16,r90)],["Logged landings, last 90 days",count(17,18,r90)]]),el("h2",{textContent:"By type"}),table(Object.entries(types).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,hm(v)]))]}
 async function cached(url){const c=await caches.open("map-v1");let r=await c.match(url);if(!r){r=await fetch(url);if(!r.ok)throw Error("Download failed");await c.put(url,r.clone())}return r}
 async function drawMap(out){out.textContent="Loading map. The first time needs a connection…";try{
