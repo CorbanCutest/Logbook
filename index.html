@@ -47,7 +47,7 @@ async function api(body){const c=read("cfg");if(!c)throw Error("Set up the conne
 async function call(tool,input){return(await api({tool,input})).data}
 const get=async range=>(await call("get_values",{spreadsheetId:ID,range})).values||[];
 const put=(range,row)=>call("update_values",{spreadsheetId:ID,range,values:[row]});
-async function load(){let v;try{v=await get("Logbook!A5:AN2006");let n=v.length;while(n&&!v[n-1][0])n--;v=v.slice(0,n);keep("rows",v);warn(navigator.onLine?"":OFF)}catch(e){v=read("rows",[]);if(navigator.onLine)warn("Sheet not available: "+e.message+" Showing last synced entries.")}rows=v}
+async function load(){let v;try{v=await get("Logbook!A5:AN2006");let n=v.length;while(n&&!v[n-1][0])n--;v=v.slice(0,n);keep("rows",v);prefetch();warn(navigator.onLine?"":OFF)}catch(e){v=read("rows",[]);if(navigator.onLine)warn("Sheet not available: "+e.message+" Showing last synced entries.")}rows=v}
 const mins=s=>{const m=/^(\d+):(\d\d)/.exec(s||"");return m?+m[1]*60+ +m[2]:0};
 const hm=m=>Math.floor(m/60)+":"+String(m%60).padStart(2,"0");
 const day=s=>{const[d,m,y]=(s||"").split("/").map(Number);return new Date(y<100?y+2000:y,m-1,d)};
@@ -114,7 +114,7 @@ catch(e){pending();await notify(`${sent} synced, ${queue.length} still waiting. 
 function pending(){const box=$("#wait");if(!box)return;const b=(textContent,onclick)=>el("button",{textContent,onclick});
 box.replaceChildren(el("h2",{textContent:`Waiting to sync: ${queue.length}`}),...queue.map(x=>{const drop=()=>{queue=queue.filter(y=>y.id!==x.id);keep("queue",queue)};
 if(x.op)return el("p",{},[x.label+" "+(x.err||"")+" ",b("Discard",()=>{if(!busy){drop();pending()}})]);
-return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 26"})," ",b("Sync now",sync)," ",
+return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 27"})," ",b("Sync now",sync)," ",
 b("Allow notifications",async()=>banner(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.",true)),
 " ",b("Connection",async()=>{const c=read("cfg",{}),url=prompt("Web app URL",c.url||""),key=url&&prompt("Key",c.key||"");if(key){keep("cfg",{url:url.trim(),key});await load();show();sync()}}))}
 function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
@@ -178,8 +178,10 @@ out.replaceChildren(el("div",{className:"g"},[name,lic,el("label",{},["From (opt
 let iata;
 const toIcao=v=>{const c=v.trim().toUpperCase();return(c.length===3&&iata?.[c])||v};
 async function loadIata(){iata=read("iata",null);if(iata)return;for(const u of["https://cdn.jsdelivr.net/gh/mwgg/Airports@master/airports.json","https://raw.githubusercontent.com/mwgg/Airports/master/airports.json"]){try{const all=await(await cached(u)).json();iata={};for(const a of Object.values(all))if(a.iata)iata[a.iata]=a.icao;keep("iata",iata);return}catch(e){iata=null}}}
+async function tabData(name){try{const v=await get(name+"!A1:AV200");keep("tab_"+name,v);return v}catch(e){const v=read("tab_"+name,null);if(v)return v;throw e}}
+function prefetch(){if(!navigator.onLine)return;["Dashboard","Reports","Settings"].forEach(n=>tabData(n).catch(()=>{}));for(const u of["npm/topojson-client@3.1.0/dist/topojson-client.min.js","npm/world-atlas@2.0.2/countries-50m.json"])cached("https://cdn.jsdelivr.net/"+u).catch(()=>{})}
 function sheets(){const out=el("div"),pick=el("select",{},["Choose a tab","World map","Print EASA logbook","Dashboard","Reports","Settings"].map(o=>el("option",{textContent:o})));
-pick.onchange=async()=>{if(pick.value==="Print EASA logbook")return printBook(out);if(pick.value==="World map")return drawMap(out);out.textContent="Loading…";try{const v=await get(pick.value+"!A1:AV200");out.replaceChildren(table(v.filter(r=>r.some(Boolean))))}catch(e){out.textContent="Couldn't load that tab. "+(e.message||"")}};return[pick,out]}
+pick.onchange=async()=>{if(pick.value==="Print EASA logbook")return printBook(out);if(pick.value==="World map")return drawMap(out);out.textContent="Loading…";try{const v=await tabData(pick.value);out.replaceChildren(table(v.filter(r=>r.some(Boolean))))}catch(e){out.textContent="Couldn't load that tab. "+(e.message||"")}};return[pick,out]}
 const views={Add:add,Entries:log,Totals:totals,"Other tabs":sheets};
 function show(){$("nav").replaceChildren(...Object.keys(views).map(k=>{const b=el("button",{textContent:k,onclick:()=>{if(editing)stop();armed=null;tab=k;say("");show()}});b.setAttribute("aria-pressed",k===tab);return b}));$("#view").replaceChildren(...views[tab]());document.body.className=tab==="Add"?"adding":"";;if(tab==="Add"){$("#view").append(el("div",{id:"wait"}));pending()}}
 navigator.serviceWorker?.register("sw.js");addEventListener("online",sync);document.addEventListener("visibilitychange",()=>document.hidden||sync());
