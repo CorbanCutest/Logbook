@@ -157,6 +157,7 @@ if(ports.size){const l=[...ports.values()],lo=l.map(a=>a.lon),la=l.map(a=>a.lat)
 draw()}catch(e){out.textContent="Couldn't load the map. Open it once while online. "+e.message}}
 function printBook(out){
 const inp=(p,type="text",value="")=>el("input",{placeholder:p,type,value,ariaLabel:p}),name=inp("Your name","text",read("pname","")),lic=inp("Licence number","text",read("plic","")),from=inp("From date","date"),to=inp("To date","date");
+name.oninput=()=>keep("pname",name.value);lic.oninput=()=>keep("plic",lic.value);
 const build=()=>{keep("pname",name.value);keep("plic",lic.value);
 const e=v=>String(v??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])),iso=r=>{const d=day(r[0]);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const cells=r=>{const sim=!!r[27];return[sim?"":r[0],r[1],r[2],r[3],r[4],sim?"":r[5],r[6],r[7],r[8],hm(mins(r[11])+mins(r[12]))==="0:00"?"":hm(mins(r[11])+mins(r[12])),r[13],r[14],r[17],r[18],r[19],r[20],r[23],r[24],r[25],r[26],sim?r[0]:"",sim?r[5]:"",r[27],r[38]]};
