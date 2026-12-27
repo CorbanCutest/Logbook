@@ -24,7 +24,7 @@ input::placeholder{text-transform:none}main{padding-bottom:160px}
 .add{position:fixed;left:12px;right:12px;margin:auto;max-width:616px;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:6;box-shadow:0 4px 16px #000a}body.adding #msg{bottom:calc(128px + env(safe-area-inset-bottom,0px))}
 .c.sel{border:3px solid var(--go);background:#21435a}.c.sel:after{content:"✓ SELECTED";grid-column:1/-1;color:var(--go);font-weight:800}#view:has(.sel) .c:not(.sel){opacity:.4}
 #msg:has(button){background:var(--card);border:3px solid var(--go);border-radius:16px;padding:12px}
-</style>
+#print{display:none}@media print{@page{size:A4 landscape;margin:7mm}body{background:#fff!important;color:#000!important;margin:0;padding:0}body>*:not(#print){display:none!important}#print{display:block}#print section{break-after:page}#print table{width:100%;border-collapse:collapse;font-size:6.5pt}#print td,#print th{border:.5pt solid #000;padding:1.5pt;white-space:nowrap;color:#000}#print p{font-size:8pt}.t td{font-weight:700}}</style>
 <div id="ban" role="alert" hidden style="position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;z-index:20;color:#0f1419;padding:16px;font-weight:800"></div>
 <div id="off" role="alert" hidden style="position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:#ffb020;color:#111;padding:12px 16px;font-weight:700"></div>
 <main><h1>Pilot logbook</h1><nav></nav><div id="view"></div><div id="msg" role="status">Connecting to your sheet…</div></main>
@@ -116,7 +116,7 @@ b("Allow notifications",async()=>banner(window.Notification?"Notifications: "+aw
 function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
 return el("button",{className:"c",onclick:e=>{document.querySelectorAll(".sel").forEach(x=>x.classList.remove("sel"));e.currentTarget.classList.add("sel");pick(r,rows.indexOf(r)+5)}},[el("div",{},[t("b",d),t("small",["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][m-1]+" "+(y||"").slice(-2))]),el("div",{},[el("div",{className:"r"},[t("b",r[1]||"SIM"),t("i","✈\uFE0E"),t("b",r[3]||"")]),t("small",`${r[2]||""} – ${r[4]||""}  ${r[5]||""} ${r[6]||""}  ${r[13]||r[27]||""}`),t("small",`${r[14]||""} ${r[38]||""}`)])])}
 function log(){const q=el("input",{placeholder:"Search date, airport, registration or name",className:"w"}),out=el("div");
-const draw=()=>{const s=q.value.toUpperCase(),list=rows.filter(r=>r.join(" ").toUpperCase().includes(s)).reverse(),shown=list.slice(0,100);out.replaceChildren(el("p",{textContent:`${list.length} entries, newest 100 shown. Tap one to edit or delete.`}),...shown.map(r=>card(r)))};
+const draw=()=>{const s=q.value.toUpperCase(),list=rows.filter(r=>r.join(" ").toUpperCase().includes(s)).reverse(),shown=list;out.replaceChildren(el("p",{textContent:`${list.length} entries, newest first. Tap one to edit or delete.`}),...shown.map(r=>card(r)))};
 q.oninput=draw;draw();return[el("div",{className:"g"},[q]),out]}
 function totals(){const sum=(c,l=rows)=>l.reduce((a,r)=>a+mins(r[c]),0),since=d=>rows.filter(r=>day(r[0])>=Date.now()-d*864e5),count=(a,b,l)=>l.reduce((s,r)=>s+(+r[a]||0)+(+r[b]||0),0),r90=since(90),types={};
 rows.forEach(r=>{if(r[5])types[r[5]]=(types[r[5]]||0)+mins(r[13])+mins(r[27])});
@@ -155,8 +155,23 @@ if(other){const d=q=>Math.hypot(q[0]-other[0],q[1]-other[1]);zoom(d(p)/(d(old)||
 cv.onpointerup=cv.onpointercancel=e=>{pts.delete(e.pointerId);if(moved<6){const[mx,my]=at(e);for(const[c,a]of ports){const[px,py]=P(a.lon,a.lat);if(Math.hypot(px-mx,py-my)<14){info.textContent=`${c}: ${a.name}, ${a.city||a.country}`;break}}}};
 if(ports.size){const l=[...ports.values()],lo=l.map(a=>a.lon),la=l.map(a=>a.lat),m=(v)=>(Math.min(...v)+Math.max(...v))/2,span=v=>Math.max(...v)-Math.min(...v)+10;k=Math.max(W/360,Math.min(W/span(lo),H/span(la)));ox=W/2-m(lo)*k;oy=H/2+m(la)*k}
 draw()}catch(e){out.textContent="Couldn't load the map. Open it once while online. "+e.message}}
-function sheets(){const out=el("div"),pick=el("select",{},["Choose a tab","World map","Dashboard","Reports","Print","Settings"].map(o=>el("option",{textContent:o})));
-pick.onchange=async()=>{if(pick.value==="World map")return drawMap(out);out.textContent="Loading…";try{const v=await get(pick.value+"!A1:AV200");out.replaceChildren(table(v.filter(r=>r.some(Boolean))))}catch(e){out.textContent="Couldn't load that tab. "+(e.message||"")}};return[pick,out]}
+function printBook(out){
+const inp=(p,type="text",value="")=>el("input",{placeholder:p,type,value,ariaLabel:p}),name=inp("Your name","text",read("pname","")),lic=inp("Licence number","text",read("plic","")),from=inp("From date","date"),to=inp("To date","date");
+const build=()=>{keep("pname",name.value);keep("plic",lic.value);
+const e=v=>String(v??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])),iso=r=>{const d=day(r[0]);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const cells=r=>{const sim=!!r[27];return[sim?"":r[0],r[1],r[2],r[3],r[4],sim?"":r[5],r[6],r[7],r[8],hm(mins(r[11])+mins(r[12]))==="0:00"?"":hm(mins(r[11])+mins(r[12])),r[13],r[14],r[17],r[18],r[19],r[20],r[23],r[24],r[25],r[26],sim?r[0]:"",sim?r[5]:"",r[27],r[38]]};
+const timeCols=[7,8,9,10,14,15,16,17,18,19,22],countCols=[12,13],blank=()=>Array(24).fill(0),add=(t,c)=>{timeCols.forEach(i=>t[i]+=mins(c[i]));countCols.forEach(i=>t[i]+=+c[i]||0)};
+const totalRow=(label,t)=>"<tr class=t><td colspan=7>"+label+"</td>"+t.slice(7).map((v,i)=>"<td>"+(timeCols.includes(i+7)?hm(v):countCols.includes(i+7)?v:"")+"</td>").join("")+"</tr>";
+const head='<tr><th rowspan=2>Date<th colspan=2>Departure<th colspan=2>Arrival<th colspan=2>Aircraft<th colspan=2>Single pilot<th rowspan=2>Multi pilot<th rowspan=2>Total<th rowspan=2>Name PIC<th colspan=2>Landings<th colspan=2>Conditions<th colspan=4>Pilot function time<th colspan=3>FSTD session<th rowspan=2>Remarks</tr><tr><th>Place<th>Time<th>Place<th>Time<th>Type<th>Reg<th>SE<th>ME<th>Day<th>Night<th>Night<th>IFR<th>PIC<th>Co-pilot<th>Dual<th>Instr<th>Date<th>Type<th>Time</tr>';
+const prev=blank(),chosen=[];for(const r of rows){if(from.value&&iso(r)<from.value)add(prev,cells(r));else if(!to.value||iso(r)<=to.value)chosen.push(cells(r))}
+if(!chosen.length)return say("No entries in those dates.");
+let html="";const pages=Math.ceil(chosen.length/20);
+for(let p=0;p<pages;p++){const list=chosen.slice(p*20,p*20+20),page=blank();list.forEach(c=>add(page,c));const all=prev.map((v,i)=>v+page[i]);
+html+="<section><p>Pilot logbook · "+e(name.value)+" · Licence "+e(lic.value)+" · Page "+(p+1)+" of "+pages+" · Times in UTC</p><table>"+head+list.map(c=>"<tr>"+c.map(v=>"<td>"+e(v)+"</td>").join("")+"</tr>").join("")+totalRow("Total this page",page)+totalRow("Total from previous pages",prev)+totalRow("Total time",all)+"</table><p>I certify that the entries in this log are true. Pilot’s signature: ____________________</p></section>";all.forEach((v,i)=>prev[i]=v)}
+let box=document.getElementById("print");if(!box){box=el("div",{id:"print"});document.body.append(box)}box.innerHTML=html;window.print()};
+out.replaceChildren(el("div",{className:"g"},[name,lic,el("label",{},["From (optional)",from]),el("label",{},["To (optional)",to]),el("button",{className:"go w",textContent:"Print or save as PDF",onclick:build})]))}
+function sheets(){const out=el("div"),pick=el("select",{},["Choose a tab","World map","Print EASA logbook","Dashboard","Reports","Print","Settings"].map(o=>el("option",{textContent:o})));
+pick.onchange=async()=>{if(pick.value==="Print EASA logbook")return printBook(out);if(pick.value==="World map")return drawMap(out);out.textContent="Loading…";try{const v=await get(pick.value+"!A1:AV200");out.replaceChildren(table(v.filter(r=>r.some(Boolean))))}catch(e){out.textContent="Couldn't load that tab. "+(e.message||"")}};return[pick,out]}
 const views={Add:add,Entries:log,Totals:totals,"Other tabs":sheets};
 function show(){$("nav").replaceChildren(...Object.keys(views).map(k=>{const b=el("button",{textContent:k,onclick:()=>{if(editing)stop();armed=null;tab=k;say("");show()}});b.setAttribute("aria-pressed",k===tab);return b}));$("#view").replaceChildren(...views[tab]());document.body.className=tab==="Add"?"adding":"";;if(tab==="Add"){$("#view").append(el("div",{id:"wait"}));pending()}}
 navigator.serviceWorker?.register("sw.js");addEventListener("online",sync);document.addEventListener("visibilitychange",()=>document.hidden||sync());
