@@ -38,7 +38,7 @@ return p?(c.length>p.length?p+"-"+c.slice(p.length):c):raw}
 const say=t=>$("#msg").textContent=t;
 addEventListener("focusin",e=>{const b=$("#ban");if(e.target.matches("input,select")&&b.textContent.startsWith("\u26a0"))b.hidden=true});
 let banT;const banner=(t,ok)=>{const b=$("#ban");b.textContent=(ok?"✓ ":"⚠ ")+t;b.style.background=ok?"#3ddc84":"#ff7a7a";b.hidden=false;b.onclick=()=>b.hidden=true;clearTimeout(banT);if(ok)banT=setTimeout(b.onclick,6000)};
-const warn=t=>{$("#off").textContent=t;$("#off").hidden=!t},OFF="No connection. New entries are kept on your phone.";
+const warn=t=>{$("#off").textContent=t;$("#off").hidden=!t},OFF="No connection. Changes are kept on your phone and sync later.";
 const net=()=>warn(navigator.onLine?"":OFF);addEventListener("online",net);addEventListener("offline",net);net();
 const el=(t,p,x)=>{const e=document.createElement(t);Object.assign(e,p);if(x)e.append(...x);return e};
 const read=(k,d)=>JSON.parse(localStorage.getItem(k))??d,keep=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
@@ -58,7 +58,7 @@ const label=()=>editing?"Save changes":"Add entry";
 function toForm(r){const[d,m,y]=r[0].split("/"),v=i=>r[i]||"";return{date:`${y.length<3?"20"+y:y}-${m.padStart(2,"0")}-${d.padStart(2,"0")}`,type:v(5),from:v(1),off:v(2),to:v(3),on:v(4),reg:v(6),pic:v(14),simMode:!!v(27),role:v(26)?"Instructor":v(23)?"PIC":v(24)?"Co-pilot":v(25)?"Dual":"",op:v(7)?"Single-pilot, single-engine":v(8)?"Single-pilot, multi-engine":"Multi-pilot, multi-engine jet",night:v(19),tod:v(15),ton:v(16),ldd:v(17),ldn:v(18),sim:v(27),d1:v(35),d2:v(36),rem:v(38)}}
 const stop=()=>{editing=null;form={};armed=null};
 const same=async(n,r)=>{const c=(await get(`Logbook!A${n}:G${n}`))[0]||[];return[0,1,2,3,4,5,6].every(i=>(c[i]||"")===(r[i]||""))};
-function pick(r,n){const del=el("button",{textContent:"Delete",onclick:async()=>{if(del.textContent==="Delete")return del.textContent="Confirm delete row "+n;del.disabled=true;try{if(!await same(n,r)){await load();show();return banner("Not saved. The sheet changed. Pick the entry again.")}await call("update_spreadsheet",{spreadsheetId:ID,requests:[{deleteDimension:{range:{sheetId:1712315168,dimension:"ROWS",startIndex:n-1,endIndex:n}}}]});await load();show();banner("Entry deleted: row "+n+".",true)}catch(e){banner("Delete failed or incomplete. Check the sheet. "+(e.message||e.code))}}});
+function pick(r,n){const del=el("button",{textContent:"Delete",onclick:async()=>{if(del.textContent==="Delete")return del.textContent="Confirm delete row "+n;queueChange(n,r,null)}});
 $("#msg").replaceChildren(el("div",{textContent:`${r[0]} ${r[1]||""} ${r[3]||""} (row ${n})`}),el("button",{textContent:"Edit",onclick:()=>{editing={n,r,orig:toForm(r)};form={...editing.orig};armed=null;tab="Add";say("");show();scrollTo(0,0)}})," ",del)}
 async function update(f,btn){const{n,r,orig}=editing,up=k=>(f[k]||"").trim().toUpperCase(),t=k=>f[k]?mins(f[k])/1440:"",ch=k=>(f[k]||"")!==(orig[k]||""),w=[];
 const[y,m,d]=f.date.split("-").map(Number);
@@ -72,10 +72,7 @@ for(const[role,c,i]of[["PIC","X",23],["Co-pilot","Y",24],["Dual","Z",25],["Instr
 if(!f.sim&&ch("op"))w.push(["H",/single-engine/.test(f.op)?dur:""],["I",/^Single.*multi/.test(f.op)?dur:""],["L",""],["M",/^Multi/.test(f.op)?dur:""]);
 if(!w.length)return say("Nothing has changed.");
 if(armed!==n){armed=n;btn.textContent="Save changes to row "+n;return say("Press again to save.")}
-btn.disabled=true;say("Saving…");
-try{if(!await same(n,r)){await load();stop();show();return banner("Not deleted. The sheet changed. Pick the entry again.")}
-for(const[c,v]of w)await put(`Logbook!${c}${n}`,[v]);
-await load();stop();tab="Entries";show();banner("Entry edited: row "+n+" updated.",true)}catch(e){btn.disabled=false;warn("Couldn't reach your sheet. Your changes may not be saved.");banner(`Changes may be incomplete. Check row ${n} in the sheet. `+(e.message||e.code))}}
+queueChange(n,r,w.map(([c,v])=>[c,[v]]))}
 function add(){
 const g=el("div",{className:"g"}),isSim=!!form.simMode;if(!editing)form.role??="Co-pilot";
 if(!editing)for(const[text,on]of[["Flight",false],["Simulator",true]]){const b=el("button",{textContent:text,onclick:()=>{if(on===isSim)return;form={};if(on){const l=[...rows].reverse().find(r=>r[27]);form={simMode:true,type:l?.[5]||"",pic:l?.[14]||"",sim:l?.[27]||"",rem:l?.[38]||""}}armed=null;say("");show()}});b.setAttribute("aria-pressed",on===isSim);g.append(b)}
@@ -85,13 +82,13 @@ i.value=form[k]||(k==="op"?opts[0]:"");if(["off","on","d1","d2","night","sim"].i
 const suggest=()=>{if(type!=="text"||col===undefined)return;const typed=i.value.toUpperCase(),seen=[...new Set(rows.filter(r=>!isSim||r[27]).map(r=>(r[col]||"").trim()).reverse())];box.replaceChildren(...seen.filter(v=>v&&(k==="reg"?v.toUpperCase().replace(/-/g,"").includes(typed.replace(/-/g,"")):v.toUpperCase().startsWith(typed))&&v.toUpperCase()!==typed).slice(0,8).map(v=>el("button",{type:"button",textContent:v,onmousedown:e=>e.preventDefault(),onclick:()=>{i.value=v;i.oninput();box.replaceChildren()}})))};
 i.autocomplete="off";i.onfocus=suggest;i.onblur=()=>setTimeout(()=>box.replaceChildren(),250);
 i.autocapitalize="characters";const isTime=["off","on","d1","d2","night","sim"].includes(k),colon=re=>{if(isTime&&re.test(i.value)){i.value=i.value.slice(0,-2)+":"+i.value.slice(-2);form[k]=i.value}};i.onchange=()=>colon(/^\d{3,4}$/);i.oninput=()=>{if(k==="reg"){i.value=fmtReg(i.value)}form[k]=i.value;colon(/^\d{4}$/);armed=null;btn.textContent=label();if(document.activeElement===i)suggest()};
-i.name=k;if(k==="from"||k==="to")i.onchange=()=>{i.value=toIcao(i.value);form[k]=i.value};
+i.name=k;if(k==="from"||k==="to")i.onchange=async()=>{if(!iata)await loadIata();if(!iata&&i.value.trim().length===3)return banner("Airport list not downloaded yet, so IATA codes can't be converted. Connect and reopen the app.");i.value=toIcao(i.value);form[k]=i.value};
 const head={date:isSim?"Simulator session":"Flight",reg:"Aircraft and crew",rem:"Remarks"}[k];if(head)g.append(el("h2",{className:"w",textContent:head}));g.append(el("div",{className:k==="rem"?"w":""},[el("label",{},[name,i]),box]));if(k==="type"||k==="reg"){const used=[...new Set(rows.filter(r=>!!r[27]===isSim).map(r=>(r[k==="reg"?6:5]||"").trim().toUpperCase()).reverse().filter(Boolean))],sel=el("select",{ariaLabel:k==="reg"?"Previous registrations":"Previous types",style:"position:absolute;right:0;bottom:0;width:46px;height:48px;-webkit-appearance:none;appearance:none;background:transparent;border:0;border-left:1px solid var(--line);border-radius:0;text-align:center;color:var(--go)",onchange:()=>{if(sel.value){i.value=sel.value;i.oninput();sel.selectedIndex=0}}},[el("option",{value:"",textContent:"▾"}),...used.map(textContent=>el("option",{textContent}))]);g.lastChild.prepend(el("div",{style:"position:relative"},[g.lastChild.firstChild,sel]));i.style.paddingRight="50px"}}
 const extra=["night","tod","ton","ldd","ldn"];if(!isSim){const inner=el("div",{className:"g"},extra.map(k=>g.querySelector(`[name=${k}]`).closest("div")));g.append(el("details",{className:"w",open:extra.some(k=>form[k])},[el("summary",{textContent:"Night, take-offs and landings"}),inner]))}
 const btn=el("button",{className:"go add",textContent:label(),onclick:()=>save(btn)});g.append(btn);if(editing){g.prepend(el("h2",{className:"w",textContent:"Editing row "+editing.n}));g.append(el("button",{className:"w",textContent:"Cancel edit",onclick:()=>{stop();tab="Entries";say("");show()}}))}
 return[g]}
 async function save(btn){
-if(editing&&!navigator.onLine)return banner("Editing needs a connection.");
+
 const f=form,up=k=>(f[k]||"").trim().toUpperCase(),t=s=>s?mins(s)/1440:"",sim=up("sim");
 for(const k of["from","to"])if(f[k])f[k]=toIcao(f[k]);
 const miss=(editing?[["date","date"]]:f.simMode?[["date","date"],["sim","simulator time"],["pic","PIC"]]:[["date","date"],["from","departure airport"],["to","arrival airport"],["off","off block time"],["on","on block time"],["pic","PIC"]]).filter(([k])=>!(f[k]||"").trim()).map(x=>x[1]);
@@ -106,13 +103,18 @@ if(f.d1&&f.d2)w.push(["AJ",[t(f.d1),t(f.d2)]]);if(f.rem)w.push(["AM",[up("rem")]
 queue.push({id:f.id||Date.now()+"-"+Math.random().toString(36).slice(2),w,f:{...f}});queue.sort((a,b)=>(a.f.date+(a.f.off||"").padStart(5,"0")).localeCompare(b.f.date+(b.f.off||"").padStart(5,"0")));
 keep("queue",queue);form={};armed=null;show();banner("Saved on your phone. Not uploaded yet.",true);sync()}
 async function notify(text,ok){banner(text,ok);if(window.Notification?.permission==="granted")(await navigator.serviceWorker.ready).showNotification("Pilot logbook",{body:text})}
-async function sync(){if(busy||!queue.length||!navigator.onLine||!read("cfg"))return;busy=true;let sent=0;
-try{while(queue.length){const x=queue[0];await api({add:{id:x.id,w:x.w}});queue=queue.filter(y=>y.id!==x.id);keep("queue",queue);sent++}
-await load();if(tab!=="Add")show();else pending();await notify(`${sent} entr${sent>1?"ies":"y"} added to your logbook.`,true)}
-catch(e){pending();await notify(`${sent} added, ${queue.length} still waiting. ${e.message}`)}busy=false}
+function queueChange(n,r,w){const old=r.slice(0,39),key=JSON.stringify(old);
+if(queue.some(x=>x.op&&JSON.stringify(x.old)===key))return banner("This entry already has a change waiting. Discard it first, under Add.");
+queue.push({op:1,id:Date.now()+"-"+Math.random().toString(36).slice(2),n,old,w,f:{date:"",off:""},label:`${w?"Edit":"Delete"} ${r[0]} ${r[1]||"SIM"} ${r[3]||""}`});keep("queue",queue);stop();tab="Entries";show();banner((w?"Edit":"Delete")+" saved on your phone. Not uploaded yet.",true);sync()}
+async function sync(){if(busy||!queue.some(x=>!x.err)||!navigator.onLine||!read("cfg"))return;busy=true;let sent=0,failed=0,x;
+try{while(x=queue.find(q=>!q.err)){try{const res=await api(x.op?{chg:{id:x.id,n:x.n,old:x.old,w:x.w}}:{add:{id:x.id,w:x.w}});if(x.op&&!res.data?.applied)throw Error("Update the script in your sheet to sync edits and deletes.");queue=queue.filter(y=>y.id!==x.id);sent++}catch(e){if(!/^CONFLICT/.test(e.message))throw e;x.err="Not applied: this row changed in your sheet.";failed++}keep("queue",queue)}
+await load();if(tab!=="Add")show();else pending();
+await notify(failed?`${sent} synced, ${failed} not applied. Check Waiting to sync.`:`${sent} change${sent>1?"s":""} synced to your logbook.`,!failed)}
+catch(e){pending();await notify(`${sent} synced, ${queue.length} still waiting. ${e.message}`)}busy=false}
 function pending(){const box=$("#wait");if(!box)return;const b=(textContent,onclick)=>el("button",{textContent,onclick});
 box.replaceChildren(el("h2",{textContent:`Waiting to sync: ${queue.length}`}),...queue.map(x=>{const drop=()=>{queue=queue.filter(y=>y.id!==x.id);keep("queue",queue)};
-return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),b("Sync now",sync)," ",
+if(x.op)return el("p",{},[x.label+" "+(x.err||"")+" ",b("Discard",()=>{if(!busy){drop();pending()}})]);
+return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 25. "})," ",b("Sync now",sync)," ",
 b("Allow notifications",async()=>banner(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.",true)),
 " ",b("Connection",async()=>{const c=read("cfg",{}),url=prompt("Web app URL",c.url||""),key=url&&prompt("Key",c.key||"");if(key){keep("cfg",{url:url.trim(),key});await load();show();sync()}}))}
 function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
@@ -175,7 +177,7 @@ let box=document.getElementById("print");if(!box){box=el("div",{id:"print"});doc
 out.replaceChildren(el("div",{className:"g"},[name,lic,el("label",{},["From (optional)",from]),el("label",{},["To (optional)",to]),el("button",{className:"go w",textContent:"Print or save as PDF",onclick:build})]))}
 let iata;
 const toIcao=v=>{const c=v.trim().toUpperCase();return(c.length===3&&iata?.[c])||v};
-async function loadIata(){iata=read("iata",null);if(iata)return;try{const all=await(await cached("https://cdn.jsdelivr.net/gh/mwgg/Airports@master/airports.json")).json();iata={};for(const a of Object.values(all))if(a.iata)iata[a.iata]=a.icao;keep("iata",iata)}catch(e){iata=null}}
+async function loadIata(){iata=read("iata",null);if(iata)return;for(const u of["https://cdn.jsdelivr.net/gh/mwgg/Airports@master/airports.json","https://raw.githubusercontent.com/mwgg/Airports/master/airports.json"]){try{const all=await(await cached(u)).json();iata={};for(const a of Object.values(all))if(a.iata)iata[a.iata]=a.icao;keep("iata",iata);return}catch(e){iata=null}}}
 function sheets(){const out=el("div"),pick=el("select",{},["Choose a tab","World map","Print EASA logbook","Dashboard","Reports","Settings"].map(o=>el("option",{textContent:o})));
 pick.onchange=async()=>{if(pick.value==="Print EASA logbook")return printBook(out);if(pick.value==="World map")return drawMap(out);out.textContent="Loading…";try{const v=await get(pick.value+"!A1:AV200");out.replaceChildren(table(v.filter(r=>r.some(Boolean))))}catch(e){out.textContent="Couldn't load that tab. "+(e.message||"")}};return[pick,out]}
 const views={Add:add,Entries:log,Totals:totals,"Other tabs":sheets};
