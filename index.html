@@ -24,10 +24,10 @@ input::placeholder{text-transform:none}main{padding-bottom:160px}
 .add{position:fixed;left:12px;right:12px;margin:auto;max-width:616px;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:6;box-shadow:0 4px 16px #000a}body.adding #msg{bottom:calc(128px + env(safe-area-inset-bottom,0px))}
 .c.sel{border:3px solid var(--go);background:#21435a}.c.sel:after{content:"✓ SELECTED";grid-column:1/-1;color:var(--go);font-weight:800}#view:has(.sel) .c:not(.sel){opacity:.4}
 #msg:has(button){background:var(--card);border:3px solid var(--go);border-radius:16px;padding:12px}
-#view>select{margin-bottom:12px;width:100%}#print{display:none}@media print{@page{size:A4 landscape;margin:7mm}body{background:#fff!important;color:#000!important;margin:0;padding:0}body>*:not(#print){display:none!important}#print{display:block}#print section{break-after:page}#print table{width:100%;border-collapse:collapse;font-size:6.5pt}#print td,#print th{border:.5pt solid #000;padding:1.5pt;white-space:nowrap;color:#000}#print p{font-size:8pt}.t td{font-weight:700}}</style>
+#view>select{margin-bottom:12px;width:100%}#wait small{display:block;margin:4px 0 8px;color:var(--dim)}#print{display:none}@media print{@page{size:A4 landscape;margin:7mm}body{background:#fff!important;color:#000!important;margin:0;padding:0}body>*:not(#print){display:none!important}#print{display:block}#print section{break-after:page}#print table{width:100%;border-collapse:collapse;font-size:6.5pt}#print td,#print th{border:.5pt solid #000;padding:1.5pt;white-space:nowrap;color:#000}#print p{font-size:8pt}.t td{font-weight:700}}</style>
 <div id="ban" role="alert" hidden style="position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;z-index:20;color:#0f1419;padding:16px;font-weight:800"></div>
 <div id="off" role="alert" hidden style="position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:#ffb020;color:#111;padding:12px 16px;font-weight:700"></div>
-<main><h1>Pilot logbook</h1><nav></nav><div id="view"></div><div id="msg" role="status">Connecting to your sheet…</div></main>
+<main><h1>Pilot logbook</h1><nav></nav><div id="view"></div><div id="msg" role="status"></div></main>
 <script>
 const ID="",$=s=>document.querySelector(s);
 let mcp,rows=[],tab="Add",armed=null;
@@ -114,7 +114,7 @@ catch(e){pending();await notify(`${sent} synced, ${queue.length} still waiting. 
 function pending(){const box=$("#wait");if(!box)return;const b=(textContent,onclick)=>el("button",{textContent,onclick});
 box.replaceChildren(el("h2",{textContent:`Waiting to sync: ${queue.length}`}),...queue.map(x=>{const drop=()=>{queue=queue.filter(y=>y.id!==x.id);keep("queue",queue)};
 if(x.op)return el("p",{},[x.label+" "+(x.err||"")+" ",b("Discard",()=>{if(!busy){drop();pending()}})]);
-return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 25. "})," ",b("Sync now",sync)," ",
+return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 26"})," ",b("Sync now",sync)," ",
 b("Allow notifications",async()=>banner(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.",true)),
 " ",b("Connection",async()=>{const c=read("cfg",{}),url=prompt("Web app URL",c.url||""),key=url&&prompt("Key",c.key||"");if(key){keep("cfg",{url:url.trim(),key});await load();show();sync()}}))}
 function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
