@@ -71,7 +71,6 @@ if(moved)for(const[i,c]of[[7,"H"],[8,"I"],[11,"L"],[12,"M"],[20,"U"]])if(r[i]&&r
 for(const[role,c,i]of[["PIC","X",23],["Co-pilot","Y",24],["Dual","Z",25],["Instructor","AA",26]])if(ch("role"))w.push([c,f.role===role||(role==="PIC"&&f.role==="Instructor")?dur:""]);else if(moved&&r[i])w.push([c,dur]);
 if(!f.sim&&ch("op"))w.push(["H",/single-engine/.test(f.op)?dur:""],["I",/^Single.*multi/.test(f.op)?dur:""],["L",""],["M",/^Multi/.test(f.op)?dur:""]);
 if(!w.length)return say("Nothing has changed.");
-if(armed!==n){armed=n;btn.textContent="Save changes to row "+n;return say("Press again to save.")}
 queueChange(n,r,w.map(([c,v])=>[c,[v]]))}
 function add(){
 const g=el("div",{className:"g"}),isSim=!!form.simMode;if(!editing)form.role??="Co-pilot";
@@ -114,7 +113,7 @@ catch(e){pending();await notify(`${sent} synced, ${queue.length} still waiting. 
 function pending(){const box=$("#wait");if(!box)return;const b=(textContent,onclick)=>el("button",{textContent,onclick});
 box.replaceChildren(el("h2",{textContent:`Waiting to sync: ${queue.length}`}),...queue.map(x=>{const drop=()=>{queue=queue.filter(y=>y.id!==x.id);keep("queue",queue)};
 if(x.op)return el("p",{},[x.label+" "+(x.err||"")+" ",b("Discard",()=>{if(!busy){drop();pending()}})]);
-return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 29"})," ",b("Sync now",sync)," ",
+return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 30"})," ",b("Sync now",sync)," ",
 b("Allow notifications",async()=>banner(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.",true)),
 " ",b("Connection",async()=>{const c=read("cfg",{}),url=prompt("Web app URL",c.url||""),key=url&&prompt("Key",c.key||"");if(key){keep("cfg",{url:url.trim(),key});await load();show();sync()}}))}
 function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
