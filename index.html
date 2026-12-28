@@ -117,7 +117,7 @@ $("#wait").after(panel);panel.scrollIntoView({block:"center"})}
 function pending(){const box=$("#wait");if(!box)return;const b=(textContent,onclick)=>el("button",{textContent,onclick});
 box.replaceChildren(el("h2",{textContent:`Waiting to sync: ${queue.length}`}),...queue.map(x=>{const drop=()=>{queue=queue.filter(y=>y.id!==x.id);keep("queue",queue)};
 if(x.op)return el("p",{},[x.label+" "+(x.err||"")+" ",b("Discard",()=>{if(!busy){drop();pending()}})]);
-return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 32"})," ",b("Sync now",sync)," ",
+return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 33"})," ",b("Sync now",sync)," ",
 b("Allow notifications",async()=>banner(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.",true)),
 " ",b("Connection",connection))}
 function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
@@ -176,28 +176,53 @@ if(other){const d=q=>Math.hypot(q[0]-other[0],q[1]-other[1]);zoom(d(p)/(d(old)||
 cv.onpointerup=cv.onpointercancel=e=>{pts.delete(e.pointerId);if(moved<6){const[mx,my]=at(e);for(const[c,a]of ports){const[px,py]=P(a.lon,a.lat);if(Math.hypot(px-mx,py-my)<14){info.textContent=`${c}: ${a.name}, ${a.city||a.country}`;break}}}};
 if(ports.size){const l=[...ports.values()],lo=l.map(a=>a.lon),la=l.map(a=>a.lat),m=(v)=>(Math.min(...v)+Math.max(...v))/2,span=v=>Math.max(...v)-Math.min(...v)+10;k=Math.max(W/360,Math.min(W/span(lo),H/span(la)));ox=W/2-m(lo)*k;oy=H/2+m(la)*k}
 draw()}catch(e){out.textContent="Couldn't load the map. Open it once while online. "+e.message}}
+function easaPdf(list,prev,name,lic){
+const W=[40,28,26,28,26,46,38,26,26,32,32,74,18,18,30,32,30,32,26,26,40,46,26,68],X=[14];W.forEach(w=>X.push(X[X.length-1]+w));
+const time=[7,8,9,10,14,15,16,17,18,19,22],count=[12,13],zero=()=>Array(24).fill(0),add=(t,c)=>{time.forEach(i=>t[i]+=mins(c[i]));count.forEach(i=>t[i]+=+c[i]||0)};
+let s="";
+const esc=v=>String(v??"").replace(/[\u2013\u2014]/g,"-").replace(/\u2019/g,"'").replace(/[^\x20-\x7e\xa0-\xff]/g,"?").replace(/[\\()]/g,"\\$&");
+const text=(x,y,v,size=6,bold)=>{s+=`BT /F${bold?2:1} ${size.toFixed(1)} Tf ${x.toFixed(1)} ${(595-y).toFixed(1)} Td (${esc(v)}) Tj ET\n`};
+const fit=(i,j,y,v,bold)=>{v=String(v??"");const w=X[j]-X[i]-3;let size=6;if(v.length*size*.56>w)size=Math.max(4,w/(v.length*.56));text(X[i]+1.5,y,v.slice(0,Math.floor(w/(size*.56)+.01)),size,bold)};
+const box=(i,j,y,h,fill)=>{s+=`${fill?"0.9 g ":""}${X[i]} ${595-y-h} ${X[j]-X[i]} ${h} re ${fill?"B 0 g":"S"}\n`};
+const groups=[[0,1,"Date"],[1,3,"Departure"],[3,5,"Arrival"],[5,7,"Aircraft"],[7,9,"Single pilot"],[9,10,"Multi pilot"],[10,11,"Total"],[11,12,"Name PIC"],[12,14,"Ldgs"],[14,16,"Conditions"],[16,20,"Pilot function time"],[20,23,"FSTD session"],[23,24,"Remarks"]];
+const subs=["","Place","Time","Place","Time","Type","Reg","SE","ME","","","","Day","Night","Night","IFR","PIC","Co-pilot","Dual","Instr","Date","Type","Time",""];
+const pages=[],n=Math.ceil(list.length/20),before=prev.slice();
+for(let p=0;p<n;p++){s="0.4 w\n";const rowsOn=list.slice(p*20,p*20+20),page=zero();rowsOn.forEach(c=>add(page,c));const all=before.map((v,i)=>v+page[i]);
+text(14,28,"PILOT LOGBOOK",12,true);text(130,28,`Name: ${name}    Licence: ${lic}    Times in UTC`,8);text(770,28,`Page ${p+1} of ${n}`,8);
+for(const[i,j,label]of groups){box(i,j,38,13,true);fit(i,j,47,label,true)}
+subs.forEach((v,i)=>{box(i,i+1,51,12,true);fit(i,i+1,59,v,true)});
+for(let r=0;r<20;r++){const y=63+r*20;for(let i=0;i<24;i++){box(i,i+1,y,20);if(rowsOn[r])fit(i,i+1,y+13,rowsOn[r][i])}}
+[["Total this page",page],["Total from previous pages",before],["Total time",all]].forEach(([label,t],r)=>{const y=463+r*18;box(0,7,y,18,true);fit(0,7,y+12,label,true);
+for(let i=7;i<24;i++){box(i,i+1,y,18,true);if(time.includes(i))fit(i,i+1,y+12,hm(t[i]),true);else if(count.includes(i))fit(i,i+1,y+12,t[i],true)}});
+text(14,545,"I certify that the entries in this log are true.",8);text(560,545,"Pilot's signature: ______________________",8);
+all.forEach((v,i)=>before[i]=v);pages.push(s)}
+const obj=["<</Type/Catalog/Pages 2 0 R>>","",...["Helvetica","Helvetica-Bold"].map(f=>`<</Type/Font/Subtype/Type1/BaseFont/${f}/Encoding/WinAnsiEncoding>>`)];
+const kids=pages.map(c=>{obj.push(`<</Length ${c.length}>>\nstream\n${c}endstream`);obj.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>/Contents ${obj.length} 0 R>>`);return obj.length+" 0 R"});
+obj[1]=`<</Type/Pages/Count ${kids.length}/Kids[${kids.join(" ")}]>>`;
+let pdf="%PDF-1.4\n";const at=obj.map((o,i)=>{const p=pdf.length;pdf+=`${i+1} 0 obj\n${o}\nendobj\n`;return p});
+const x=pdf.length;pdf+=`xref\n0 ${obj.length+1}\n0000000000 65535 f \n${at.map(p=>String(p).padStart(10,"0")+" 00000 n \n").join("")}trailer\n<</Size ${obj.length+1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+return Uint8Array.from(pdf,c=>c.charCodeAt(0))}
 function printBook(out){
-const inp=(p,type="text",value="")=>el("input",{placeholder:p,type,value,ariaLabel:p}),name=inp("Your name","text",read("pname","")),lic=inp("Licence number","text",read("plic","")),from=inp("From date","date"),to=inp("To date","date");
+const inp=(p,type="text",value="")=>el("input",{placeholder:p,type,value,ariaLabel:p}),name=inp("Your name","text",read("pname","")),lic=inp("Licence number","text",read("plic","")),from=inp("From date","date"),to=inp("To date","date"),result=el("div",{className:"w"});
 name.oninput=()=>keep("pname",name.value);lic.oninput=()=>keep("plic",lic.value);
-const build=()=>{keep("pname",name.value);keep("plic",lic.value);
-const e=v=>String(v??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])),iso=r=>{const d=day(r[0]);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
-const cells=r=>{const sim=!!r[27];return[sim?"":r[0],r[1],r[2],r[3],r[4],sim?"":r[5],r[6],r[7],r[8],hm(mins(r[11])+mins(r[12]))==="0:00"?"":hm(mins(r[11])+mins(r[12])),r[13],r[14],r[17],r[18],r[19],r[20],r[23],r[24],r[25],r[26],sim?r[0]:"",sim?r[5]:"",r[27],r[38]]};
-const timeCols=[7,8,9,10,14,15,16,17,18,19,22],countCols=[12,13],blank=()=>Array(24).fill(0),add=(t,c)=>{timeCols.forEach(i=>t[i]+=mins(c[i]));countCols.forEach(i=>t[i]+=+c[i]||0)};
-const totalRow=(label,t)=>"<tr class=t><td colspan=7>"+label+"</td>"+t.slice(7).map((v,i)=>"<td>"+(timeCols.includes(i+7)?hm(v):countCols.includes(i+7)?v:"")+"</td>").join("")+"</tr>";
-const head='<tr><th rowspan=2>Date<th colspan=2>Departure<th colspan=2>Arrival<th colspan=2>Aircraft<th colspan=2>Single pilot<th rowspan=2>Multi pilot<th rowspan=2>Total<th rowspan=2>Name PIC<th colspan=2>Landings<th colspan=2>Conditions<th colspan=4>Pilot function time<th colspan=3>FSTD session<th rowspan=2>Remarks</tr><tr><th>Place<th>Time<th>Place<th>Time<th>Type<th>Reg<th>SE<th>ME<th>Day<th>Night<th>Night<th>IFR<th>PIC<th>Co-pilot<th>Dual<th>Instr<th>Date<th>Type<th>Time</tr>';
-const prev=blank(),chosen=[];for(const r of rows){if(from.value&&iso(r)<from.value)add(prev,cells(r));else if(!to.value||iso(r)<=to.value)chosen.push(cells(r))}
-if(!chosen.length)return say("No entries in those dates.");
-let html="";const pages=Math.ceil(chosen.length/20);
-for(let p=0;p<pages;p++){const list=chosen.slice(p*20,p*20+20),page=blank();list.forEach(c=>add(page,c));const all=prev.map((v,i)=>v+page[i]);
-html+="<section><p>Pilot logbook · "+e(name.value)+" · Licence "+e(lic.value)+" · Page "+(p+1)+" of "+pages+" · Times in UTC</p><table>"+head+list.map(c=>"<tr>"+c.map(v=>"<td>"+e(v)+"</td>").join("")+"</tr>").join("")+totalRow("Total this page",page)+totalRow("Total from previous pages",prev)+totalRow("Total time",all)+"</table><p>I certify that the entries in this log are true. Pilot’s signature: ____________________</p></section>";all.forEach((v,i)=>prev[i]=v)}
-let box=document.getElementById("print");if(!box){box=el("div",{id:"print"});document.body.append(box)}box.innerHTML=html;window.print()};
-out.replaceChildren(el("div",{className:"g"},[name,lic,el("label",{},["From (optional)",from]),el("label",{},["To (optional)",to]),el("button",{className:"go w",textContent:"Print or save as PDF",onclick:build})]))}
+const iso=r=>{const d=day(r[0]);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const cells=r=>{const sim=!!r[27],mp=mins(r[11])+mins(r[12]);return[sim?"":r[0],r[1],r[2],r[3],r[4],sim?"":r[5],r[6],r[7],r[8],mp?hm(mp):"",r[13],r[14],r[17],r[18],r[19],r[20],r[23],r[24],r[25],r[26],sim?r[0]:"",sim?r[5]:"",r[27],r[38]]};
+const make=el("button",{className:"go w",textContent:"Create PDF",onclick:()=>{make.disabled=true;make.textContent="Creating PDF…";result.textContent="";
+setTimeout(()=>{try{const time=[7,8,9,10,14,15,16,17,18,19,22],prev=Array(24).fill(0),chosen=[];
+for(const r of rows){const c=cells(r);if(from.value&&iso(r)<from.value){time.forEach(i=>prev[i]+=mins(c[i]));[12,13].forEach(i=>prev[i]+=+c[i]||0)}else if(!to.value||iso(r)<=to.value)chosen.push(c)}
+if(!chosen.length)throw Error("No entries in those dates.");
+const file=new File([easaPdf(chosen,prev,name.value,lic.value)],"EASA-logbook.pdf",{type:"application/pdf"}),url=URL.createObjectURL(file);
+const share=el("button",{className:"go",textContent:"Save or share PDF",style:"width:100%",onclick:async()=>{try{if(!navigator.canShare?.({files:[file]}))throw Error("Sharing isn't available here.");await navigator.share({files:[file]})}catch(e){if(e.name!=="AbortError")banner("Couldn't open sharing. Use the download link. "+e.message)}}});
+result.replaceChildren(el("p",{textContent:`PDF ready: ${Math.ceil(chosen.length/20)} pages, ${chosen.length} entries.`}),share,el("p",{},[el("a",{href:url,download:file.name,textContent:"Download instead",style:"color:var(--go)"})]))}
+catch(e){banner("PDF not created: "+e.message)}
+make.disabled=false;make.textContent="Create PDF"},50)}});
+out.replaceChildren(el("div",{className:"g"},[name,lic,el("label",{},["From (optional)",from]),el("label",{},["To (optional)",to]),make,result]))}
 let iata;
 const toIcao=v=>{const c=v.trim().toUpperCase();return(c.length===3&&iata?.[c])||v};
 async function loadIata(){iata=read("iata",null);if(iata)return;for(const u of["https://cdn.jsdelivr.net/gh/mwgg/Airports@master/airports.json","https://raw.githubusercontent.com/mwgg/Airports/master/airports.json"]){try{const all=await(await cached(u)).json();iata={};for(const a of Object.values(all))if(a.iata)iata[a.iata]=a.icao;keep("iata",iata);return}catch(e){iata=null}}}
 async function tabData(name){try{const v=await get(name+"!A1:AV200");keep("tab_"+name,v);return v}catch(e){const v=read("tab_"+name,null);if(v)return v;throw e}}
-function prefetch(){if(!navigator.onLine)return;["Dashboard","Reports","Settings"].forEach(n=>tabData(n).catch(()=>{}));for(const u of["npm/topojson-client@3.1.0/dist/topojson-client.min.js","npm/world-atlas@2.0.2/countries-50m.json"])cached("https://cdn.jsdelivr.net/"+u).catch(()=>{})}
-function sheets(){const out=el("div"),pick=el("select",{},["Choose a tab","World map","Print EASA logbook","Dashboard","Reports","Settings"].map(o=>el("option",{textContent:o})));
+function prefetch(){if(!navigator.onLine)return;["Settings"].forEach(n=>tabData(n).catch(()=>{}));for(const u of["npm/topojson-client@3.1.0/dist/topojson-client.min.js","npm/world-atlas@2.0.2/countries-50m.json"])cached("https://cdn.jsdelivr.net/"+u).catch(()=>{})}
+function sheets(){const out=el("div"),pick=el("select",{},["Choose a tab","World map","Print EASA logbook","Settings"].map(o=>el("option",{textContent:o})));
 pick.onchange=async()=>{if(pick.value==="Print EASA logbook")return printBook(out);if(pick.value==="World map")return drawMap(out);out.textContent="Loading…";try{const v=await tabData(pick.value);out.replaceChildren(table(v.filter(r=>r.some(Boolean))))}catch(e){out.textContent="Couldn't load that tab. "+(e.message||"")}};return[pick,out]}
 const views={Add:add,Entries:log,Totals:totals,"Other tabs":sheets};
 function show(){$("nav").replaceChildren(...Object.keys(views).map(k=>{const b=el("button",{textContent:k,onclick:()=>{if(editing)stop();armed=null;tab=k;say("");show()}});b.setAttribute("aria-pressed",k===tab);return b}));$("#view").replaceChildren(...views[tab]());document.body.className=tab==="Add"?"adding":"";;if(tab==="Add"){$("#view").append(el("div",{id:"wait"}));pending()}}
