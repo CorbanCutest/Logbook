@@ -110,18 +110,36 @@ try{while(x=queue.find(q=>!q.err)){try{const res=await api(x.op?{chg:{id:x.id,n:
 await load();if(tab!=="Add")show();else pending();
 await notify(failed?`${sent} synced, ${failed} not applied. Check Waiting to sync.`:`${sent} change${sent>1?"s":""} synced to your logbook.`,!failed)}
 catch(e){pending();await notify(`${sent} synced, ${queue.length} still waiting. ${e.message}`)}busy=false}
+function connection(){const old=$("#conn");if(old)return old.remove();
+const c=read("cfg",{}),field=(label,type,value)=>{const i=el("input",{type,value,autocomplete:"off",autocapitalize:"off",spellcheck:false,style:"text-transform:none"});return[el("label",{className:"w"},[label,i]),i]},[ul,url]=field("Web app link","url",c.url||""),[kl,key]=field("Password","password",c.key||"");
+const panel=el("div",{id:"conn",className:"g"},[ul,kl,el("button",{textContent:"Show password",onclick:e=>{const hide=key.type==="text";key.type=hide?"password":"text";e.target.textContent=hide?"Show password":"Hide password"}}),el("button",{className:"go",textContent:"Save",onclick:async()=>{if(!url.value.trim()||!key.value)return banner("Enter both the link and the password.");keep("cfg",{url:url.value.trim(),key:key.value});panel.remove();banner("Connection saved.",true);await load();show();sync()}})]);
+$("#wait").after(panel);panel.scrollIntoView({block:"center"})}
 function pending(){const box=$("#wait");if(!box)return;const b=(textContent,onclick)=>el("button",{textContent,onclick});
 box.replaceChildren(el("h2",{textContent:`Waiting to sync: ${queue.length}`}),...queue.map(x=>{const drop=()=>{queue=queue.filter(y=>y.id!==x.id);keep("queue",queue)};
 if(x.op)return el("p",{},[x.label+" "+(x.err||"")+" ",b("Discard",()=>{if(!busy){drop();pending()}})]);
-return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 31"})," ",b("Sync now",sync)," ",
+return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 32"})," ",b("Sync now",sync)," ",
 b("Allow notifications",async()=>banner(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.",true)),
-" ",b("Connection",async()=>{const c=read("cfg",{}),url=prompt("Web app URL",c.url||""),key=url&&prompt("Key",c.key||"");if(key){keep("cfg",{url:url.trim(),key});await load();show();sync()}}))}
+" ",b("Connection",connection))}
 function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
 return el("button",{className:"c",onclick:e=>{document.querySelectorAll(".sel").forEach(x=>x.classList.remove("sel"));e.currentTarget.classList.add("sel");pick(r,rows.indexOf(r)+5)}},[el("div",{},[t("b",d),t("small",["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][m-1]+" "+(y||"").slice(-2))]),el("div",{},[el("div",{className:"r"},[t("b",r[1]||"SIM"),t("i","✈\uFE0E"),t("b",r[3]||"")]),t("small",`${r[2]||""} – ${r[4]||""}  ${r[5]||""} ${r[6]||""}  ${r[13]||r[27]||""}`),t("small",`${r[14]||""} ${r[38]||""}`)])])}
 function log(){const q=el("input",{placeholder:"Search date, airport, registration or name",className:"w"}),out=el("div");
 const draw=()=>{const s=q.value.toUpperCase(),list=rows.filter(r=>r.join(" ").toUpperCase().includes(s)).reverse(),shown=list;out.replaceChildren(el("p",{textContent:`${list.length} entries, newest first. Tap one to edit or delete.`}),...shown.map(r=>card(r)))};
 q.oninput=draw;draw();return[el("div",{className:"g"},[q]),out]}
-function totals(){const sum=(c,l=rows)=>l.reduce((a,r)=>a+mins(r[c]),0),since=d=>rows.filter(r=>day(r[0])>=Date.now()-d*864e5),count=(a,b,l)=>l.reduce((s,r)=>s+(+r[a]||0)+(+r[b]||0),0),r90=since(90),types={};
+let tm={mode:"Summary",as:"Graph",year:null};
+function totals(){const out=el("div"),toggle=(list,key)=>el("div",{style:"display:flex;gap:8px;margin:8px 0"},list.map(v=>{const b=el("button",{textContent:v,style:"flex:1",onclick:()=>{tm[key]=v;show()}});b.setAttribute("aria-pressed",tm[key]===v);return b}));
+out.append(toggle(["Summary","Months","Years"],"mode"));
+if(tm.mode==="Summary"){out.append(...summary());return[out]}
+const sums={};for(const r of rows){const m=mins(r[13]);if(!m)continue;const d=day(r[0]),y=d.getFullYear();(sums[y]??=Array(12).fill(0))[d.getMonth()]+=m}
+const years=Object.keys(sums).sort().reverse();if(!years.length)return[out];
+out.append(toggle(["Graph","Table"],"as"));let data;
+if(tm.mode==="Months"){if(!sums[tm.year])tm.year=years[0];const sel=el("select",{style:"width:100%",onchange:()=>{tm.year=sel.value;show()}},years.map(textContent=>el("option",{textContent})));sel.value=tm.year;out.append(sel);
+data=sums[tm.year].map((m,i)=>[["January","February","March","April","May","June","July","August","September","October","November","December"][i],m])}
+else data=years.map(y=>[y,sums[y].reduce((a,b)=>a+b,0)]);
+const total=data.reduce((a,d)=>a+d[1],0),max=Math.max(...data.map(d=>d[1]),1);
+out.append(el("h2",{textContent:`Flight time: ${hm(total)}`}));
+out.append(tm.as==="Table"?table(data.map(([l,m])=>[l,hm(m)])):el("div",{},data.map(([l,m])=>el("div",{style:"display:grid;grid-template-columns:44px 1fr 62px;gap:8px;align-items:center;margin:8px 0;font-size:13px"},[el("span",{textContent:tm.mode==="Months"?l.slice(0,3):l}),el("div",{style:"background:var(--card);border-radius:6px;height:20px"},[el("div",{style:`width:${m/max*100}%;height:100%;border-radius:6px;background:var(--go)`})]),el("span",{textContent:hm(m),style:"text-align:right"})]))));
+return[out]}
+function summary(){const sum=(c,l=rows)=>l.reduce((a,r)=>a+mins(r[c]),0),since=d=>rows.filter(r=>day(r[0])>=Date.now()-d*864e5),count=(a,b,l)=>l.reduce((s,r)=>s+(+r[a]||0)+(+r[b]||0),0),r90=since(90),types={};
 rows.forEach(r=>{const k=(r[5]||"").replace(/\s+/g," ").trim().toUpperCase();if(k)types[k]=(types[k]||0)+mins(r[13])+mins(r[27])});
 return[table([["Total flight time",hm(sum(13))],["PIC",hm(sum(23))],["Co-pilot",hm(sum(24))],["Night",hm(sum(19))],["IFR",hm(sum(20))],["Last 28 days",hm(sum(13,since(28)))],["Last 365 days",hm(sum(13,since(365)))],["Logged take-offs, last 90 days",count(15,16,r90)],["Logged landings, last 90 days",count(17,18,r90)]]),el("h2",{textContent:"By type"}),table(Object.entries(types).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,hm(v)]))]}
 async function cached(url){const c=await caches.open("map-v1");let r=await c.match(url);if(!r){r=await fetch(url);if(!r.ok)throw Error("Download failed");await c.put(url,r.clone())}return r}
