@@ -74,7 +74,7 @@ if(!w.length)return say("Nothing has changed.");
 queueChange(n,r,w.map(([c,v])=>[c,[v]]))}
 function add(){
 const g=el("div",{className:"g"}),isSim=!!form.simMode;if(!editing)form.role??="Co-pilot";
-if(!editing)for(const[text,on]of[["Flight",false],["Simulator",true]]){const b=el("button",{textContent:text,onclick:()=>{if(on===isSim)return;form={};if(on){const l=[...rows].reverse().find(r=>r[27]);form={simMode:true,type:l?.[5]||"",pic:l?.[14]||"",sim:l?.[27]||"",rem:l?.[38]||""}}armed=null;say("");show()}});b.setAttribute("aria-pressed",on===isSim);g.append(b)}
+if(!editing)for(const[text,on]of[["Flight",false],["Simulator",true]]){const b=el("button",{textContent:text,onclick:()=>{if(on===isSim)return;form={};if(on){form={simMode:true}}armed=null;say("");show()}});b.setAttribute("aria-pressed",on===isSim);g.append(b)}
 for(const[k,name,type="text",opts]of F){if(isSim?!["date","type","pic","sim","rem"].includes(k):k==="sim")continue;
 const i=type==="select"?el("select",{},opts.map(o=>el("option",{textContent:o}))):el("input",{type});
 i.value=form[k]||(k==="op"?opts[0]:"");if(["off","on","d1","d2","night","sim"].includes(k)){i.inputMode="numeric";i.placeholder="hh:mm"}if(type==="number")i.inputMode="numeric";const box=el("div",{className:"s"}),col={type:5,from:1,to:3,reg:6,pic:14,rem:38}[k];
@@ -117,7 +117,7 @@ $("#wait").after(panel);panel.scrollIntoView({block:"center"})}
 function pending(){const box=$("#wait");if(!box)return;const b=(textContent,onclick)=>el("button",{textContent,onclick});
 box.replaceChildren(el("h2",{textContent:`Waiting to sync: ${queue.length}`}),...queue.map(x=>{const drop=()=>{queue=queue.filter(y=>y.id!==x.id);keep("queue",queue)};
 if(x.op)return el("p",{},[x.label+" "+(x.err||"")+" ",b("Discard",()=>{if(!busy){drop();pending()}})]);
-return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 35"})," ",b("Sync now",sync)," ",
+return el("p",{},[`${x.f.date} ${x.f.from||"SIM"} ${x.f.to||""} ${x.f.off||x.f.sim} `.toUpperCase(),b("Edit",()=>{if(busy)return;drop();form={...x.f,id:x.id};show()})," ",b("Delete",()=>{if(!busy&&confirm("Delete this unsent entry?")){drop();pending()}})])}),el("small",{textContent:"Version 36"})," ",b("Sync now",sync)," ",
 b("Allow notifications",async()=>banner(window.Notification?"Notifications: "+await Notification.requestPermission():"Add the app to your home screen first.",true)),
 " ",b("Connection",connection))}
 function card(r){const[d,m,y]=r[0].split("/"),t=(tag,textContent)=>el(tag,{textContent});
